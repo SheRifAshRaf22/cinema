@@ -23,10 +23,23 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Debug secret lengths
+        env:
+          B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          echo "b64_len=${#B64}"
+          echo "pass_len=${#PASS}"
+          echo "alias_len=${#ALIAS}"
+
       - name: Prepare keystore and icon
+        env:
+          B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           set -e
-          echo "${{ secrets.ANDROID_KEYSTORE_B64 }}" | base64 -d > android/keystore.p12
+          printf '%s' "$B64" | tr -d '\n' | base64 -d > android/keystore.p12
+          ls -la android/keystore.p12
           test -s android/keystore.p12
           cp icon-512.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 
