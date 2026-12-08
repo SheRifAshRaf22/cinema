@@ -214,12 +214,10 @@
       '<div id="rows">' + skeletonRows(4) + '</div>' +
       '<div class="note" style="text-align:center;padding-top:18px">كل الأفلام من مكتبة Internet Archive ومصنّفة ملك عام.<br>التطبيق مش بيستضيف أي محتوى، بيشغّله من المصدر مباشرة.</div>';
 
-    let first = null, heroDone = false, heroFallback = null;
+    let first = null, heroFallback = null;
     const rowsBox = document.getElementById('rows');
     rowsBox.innerHTML = '';
-    paintHeroDefault().then(ok => {
-      if (!ok && heroFallback && !heroDone) { heroDone = true; paintHero(heroFallback); }
-    });
+    paintHeroDefault().then(ok => { if (!ok && heroFallback) paintHero(heroFallback); });
     const queue = ROWS.slice();
     let stop = false;
 
@@ -269,8 +267,7 @@
       try {
         const m = await iaMeta(id);
         if (!document.getElementById('hero')) return true;
-        paintHero({ id: m.id, title: m.title, year: m.year, subj: m.subj, desc: m.desc.slice(0, 260), poster: m.poster });
-        heroDone = true;
+        paintHero({ id: m.id, title: m.title, year: m.year, subj: m.subj, desc: String(m.desc || '').slice(0, 260), poster: m.poster });
         return true;
       } catch (e) { }
     }
