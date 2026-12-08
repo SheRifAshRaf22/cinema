@@ -35,6 +35,12 @@
   const topEl = document.getElementById('top');
 
   /* ---------- tiny helpers ---------- */
+  function cleanTitle(t) {
+    return String(t || '')
+      .replace(/\s*\([^)]*(complete|clearer|restored|remaster|version|full|colorized|hd|dvd|rip|better|quality|uncut|edition)[^)]*\)/gi, '')
+      .replace(/\s*\((19|20)\d\d\)\s*$/, '')
+      .replace(/\s{2,}/g, ' ').replace(/[\s\-–]+$/, '').trim();
+  }
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const strip = s => String(s || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
   const enc = s => encodeURIComponent(String(s));
@@ -81,7 +87,7 @@
     const desc = Array.isArray(d.description) ? d.description.join(' ') : d.description;
     return {
       id: d.identifier,
-      title: strip(d.title) || d.identifier,
+      title: cleanTitle(strip(d.title)) || d.identifier,
       year: String(d.year || '').slice(0, 4),
       subj: (Array.isArray(d.subject) ? d.subject : String(d.subject || '').split(';')).map(s => strip(s)).filter(Boolean).slice(0, 4),
       desc: strip(desc).slice(0, 900),
@@ -141,7 +147,7 @@
       const subj = (Array.isArray(md.subject) ? md.subject : String(md.subject || '').split(';')).map(s => strip(s)).filter(Boolean);
       return {
         id: id,
-        title: strip(md.title) || id,
+        title: cleanTitle(strip(md.title)) || id,
         year: String(md.year || md.date || '').slice(0, 4),
         desc: strip(md.description).slice(0, 2000),
         creator: strip(Array.isArray(md.creator) ? md.creator.join(', ') : md.creator).slice(0, 120),
@@ -180,7 +186,7 @@
       '<div class="ph"><img loading="lazy" decoding="async" src="' + esc(it.poster) + '" alt="" onerror="this.style.display=\'none\'">' +
       (it.year ? '<span class="badge">' + esc(it.year) + '</span>' : '') +
       (prog && prog.p > 0.01 ? '<div style="position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.22)"><div style="height:100%;width:' + pct(prog.p) + '%;background:#e11d2e"></div></div>' : '') +
-      '</div><span class="cap">' + esc(it.title) + '</span></a>';
+      '</div><span class="cap" dir="auto">' + esc(it.title) + '</span></a>';
   }
 
   /* ---------- views ---------- */
@@ -245,11 +251,11 @@
     const hero = document.getElementById('hero');
     if (!hero) return;
     hero.innerHTML = '<div class="bg" style="background-image:url(\'' + it.poster + '\')"></div>' +
-      '<div class="inner"><h1>' + esc(it.title) + '</h1>' +
-      '<div class="meta">' + esc([it.year, (it.subj || []).slice(0, 2).join(' • ')].filter(Boolean).join(' • ')) + '</div>' +
-      '<p class="desc">' + esc(it.desc) + '</p>' +
+      '<div class="inner"><h1 dir="auto">' + esc(it.title) + '</h1>' +
+      '<div class="meta" dir="auto">' + esc([it.year, (it.subj || []).slice(0, 2).join(' • ')].filter(Boolean).join(' • ')) + '</div>' +
+      '<p class="desc" dir="auto">' + esc(it.desc) + '</p>' +
       '<div class="hero-btns">' +
-      '<a class="btn primary" href="#/t/' + enc(it.id) + '"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>شاهد الآن</a>' +
+      '<a class="btn primary" href="#/w/' + enc(it.id) + '"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>شاهد الآن</a>' +
       '<a class="btn ghost" href="#/t/' + enc(it.id) + '">التفاصيل</a></div></div>';
   }
 
@@ -363,8 +369,8 @@
     view.innerHTML =
       '<div class="detail-hero"><div class="bg" style="background-image:url(\'' + m.poster + '\')"></div>' +
       '<div class="inner"><img class="poster" src="' + esc(m.poster) + '" alt="" onerror="this.style.visibility=\'hidden\'">' +
-      '<div style="flex:1"><h1>' + esc(m.title) + '</h1>' +
-      '<p class="meta">' + esc([m.year, durText(m.len), m.creator].filter(Boolean).join(' • ')) + '</p>' +
+      '<div style="flex:1"><h1 dir="auto">' + esc(m.title) + '</h1>' +
+      '<p class="meta" dir="auto">' + esc([m.year, durText(m.len), m.creator].filter(Boolean).join(' • ')) + '</p>' +
       '<p class="meta">من مكتبة Internet Archive · ملك عام</p>' +
       '</div></div></div>' +
       '<div class="actions">' +
@@ -372,7 +378,7 @@
       '<button class="btn ghost" id="favBtn" style="flex:0 0 auto;padding:13px 16px"><svg viewBox="0 0 24 24"><path d="M12 17.3l-6.2 3.7 1.6-7-5.4-4.7 7.1-.6L12 2l2.9 6.7 7.1.6-5.4 4.7 1.6 7z"/></svg></button>' +
       '</div>' +
       (m.subj.length ? '<div class="section"><div class="tags">' + m.subj.map(s => '<span class="tag">' + esc(s) + '</span>').join('') + '</div></div>' : '') +
-      '<div class="section"><p id="dsc">' + esc(m.desc.slice(0, 420)) + (m.desc.length > 420 ? '…' : '') + '</p>' +
+      '<div class="section"><p id="dsc" dir="auto">' + esc(m.desc.slice(0, 420)) + (m.desc.length > 420 ? '…' : '') + '</p>' +
       (m.desc.length > 420 ? '<button class="btn ghost" id="moreDsc" style="padding:8px 14px;font-size:12.5px">المزيد</button>' : '') + '</div>' +
       '<div class="note">المصدر: <a href="' + esc(m.page) + '" target="_blank" rel="noopener">صفحة الفيلم على Internet Archive</a>' + pctTxt + '</div>';
 
@@ -399,10 +405,10 @@
     const saved = getProg()[id];
     view.innerHTML =
       '<div class="wbar"><a class="icon-btn" href="#/t/' + enc(id) + '" aria-label="رجوع"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>' +
-      '<div class="title">' + esc(m.title) + '</div></div>' +
+      '<div class="title" dir="auto">' + esc(m.title) + '</div></div>' +
       '<div class="vwrap"><video id="v" controls playsinline preload="metadata" poster="' + esc(m.poster) + '" src="' + esc(m.files[0].url) + '"></video></div>' +
-      '<div class="wmeta"><h1>' + esc(m.title) + '</h1>' +
-      '<p class="meta">' + esc([m.year, durText(m.len), m.creator].filter(Boolean).join(' • ')) + '</p>' +
+      '<div class="wmeta"><h1 dir="auto">' + esc(m.title) + '</h1>' +
+      '<p class="meta" dir="auto">' + esc([m.year, durText(m.len), m.creator].filter(Boolean).join(' • ')) + '</p>' +
       '<div class="wrow">' +
       (m.files.length > 1 ? '<select class="select" id="qual">' + m.files.map((f, i) => '<option value="' + i + '">' + esc(qLabel(f, i)) + '</option>').join('') + '</select>' : '') +
       '<a class="select" href="' + esc(m.page) + '" target="_blank" rel="noopener">المصدر</a>' +
