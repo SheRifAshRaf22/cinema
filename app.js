@@ -29,27 +29,35 @@
     'BeatTheDevil1953', 'TheLastManOnEarth_72', 'doa_ipod'
   ];
 
-  /* legal services that work from Egypt — search deep links (verified 8 Dec 2026) */
-  const SERVICES = [
-    { n: 'يوتيوب', tag: 'أفلام كاملة رسمية · مجاني بإعلانات', free: true, u: q => 'https://www.youtube.com/results?search_query=' + enc(q + ' full movie') },
-    { n: 'شاهد MBC', tag: 'من 52.99 ج.م/شهر · فيه قسم مجاني', free: true, u: q => 'https://shahid.mbc.net/search?term=' + enc(q) },
-    { n: 'Viu', tag: 'مجاني بإعلانات · محتوى آسيوي', free: true, u: q => 'https://www.viu.com/ott/eg/ar/search?q=' + enc(q) },
-    { n: 'نتفليكس', tag: 'اشتراك', free: false, u: q => 'https://www.netflix.com/search?q=' + enc(q) },
-    { n: 'OSN+', tag: 'اشتراك · أفلام HBO', free: false, u: q => 'https://www.osnplus.com/search?q=' + enc(q) },
-    { n: 'Prime Video', tag: 'اشتراك أو إيجار', free: false, u: q => 'https://www.primevideo.com/search?phrase=' + enc(q) },
-    { n: 'Apple TV', tag: 'إيجار أو شراء بالجنيه', free: false, u: q => 'https://tv.apple.com/eg/search?term=' + enc(q) },
-    { n: 'STARZPLAY', tag: 'اشتراك', free: false, u: q => 'https://starzplay.com/en/search?q=' + enc(q) },
-    { n: 'WATCH IT', tag: 'اشتراك مصري · محتوى عربي', free: false, u: q => 'https://watchit.com/search?q=' + enc(q) }
+  /* الطرق المجانية أولاً — كل واحدة اتجربت من غير حساب (8 ديسمبر 2026) */
+  const FREE_SERVICES = [
+    { n: 'يوتيوب', tag: 'أفلام كاملة من قنوات رسمية · بإعلانات · من غير حساب', u: q => 'https://www.youtube.com/results?search_query=' + enc(q + ' full movie') },
+    { n: 'شاهد — قسم «مجاناً»', tag: 'بإعلانات · من غير اشتراك ولا تسجيل دخول', u: q => 'https://shahid.mbc.net/ar/search?term=' + enc(q) }
+  ];
+
+  /* خدمات محتاجة حساب أو فلوس — سطر صغير تحت، مش بتتقدم على المجاني */
+  const PAID_SERVICES = [
+    { n: 'شاهد VIP', u: q => 'https://shahid.mbc.net/ar/search?term=' + enc(q) },
+    { n: 'نتفليكس', u: q => 'https://www.netflix.com/search?q=' + enc(q) },
+    { n: 'OSN+', u: q => 'https://www.osnplus.com/search?q=' + enc(q) },
+    { n: 'Prime Video', u: q => 'https://www.primevideo.com/search?phrase=' + enc(q) },
+    { n: 'Apple TV', u: q => 'https://tv.apple.com/eg/search?term=' + enc(q) },
+    { n: 'STARZPLAY', u: q => 'https://starzplay.com/en/search?q=' + enc(q) },
+    { n: 'WATCH IT', u: q => 'https://watchit.com/search?q=' + enc(q) },
+    { n: 'Viu', u: q => 'https://watch.viu.com/ott/eg/ar/search?keyword=' + enc(q) }
   ];
 
   function whereToWatchHTML(q) {
-    const items = SERVICES.map(s =>
+    const free = FREE_SERVICES.map(s =>
       '<a href="' + esc(s.u(q)) + '" target="_blank" rel="noopener">' +
       '<span>' + esc(s.n) + '<small>' + esc(s.tag) + '</small></span>' +
-      '<b class="' + (s.free ? 'free' : 'paid') + '">' + (s.free ? 'مجاني' : 'مدفوع') + '</b></a>').join('');
-    return '<div class="panel"><h2>مش مجاني، بس موجود قانونيًا هنا</h2>' +
-      '<p class="sub">دوس على الخدمة وهتفتح على بحث «' + esc(q) + '» جوّاها.</p>' +
-      '<div class="svc">' + items + '</div></div>';
+      '<b class="free">مجاني</b></a>').join('');
+    const paid = PAID_SERVICES.map(s =>
+      '<a href="' + esc(s.u(q)) + '" target="_blank" rel="noopener">' + esc(s.n) + '</a>').join('');
+    return '<div class="panel"><h2>شوفه مجانًا، من غير اشتراك</h2>' +
+      '<p class="sub">مفيش نسخة مجانية من «' + esc(q) + '» عندنا في المكتبة. دي أقرب طرق قانونية — المجاني الأول.</p>' +
+      '<div class="svc">' + free + '</div>' +
+      '<div class="paidline"><span>أو بفلوس (اشتراك أو إيجار):</span>' + paid + '</div></div>';
   }
 
   async function wikiInfo(q) {
@@ -597,6 +605,147 @@
     row.style.display = '';
   }
 
+  /* ---------- تبويب «جديد»: يوتيوب بمشغّله الرسمي ---------- */
+  /* لو عايز البحث في كل يوتيوب: حطّ مفتاح YouTube Data API v3 هنا */
+  const YT_KEY = '';
+
+  /* أفلام مختارة من قنوات يوتيوب، كلها اتأكدنا إن المشغّل الرسمي بيفتحها (oEmbed) — 8 ديسمبر 2026 */
+  const CURATED = [
+    { id: 'BBa_OHGmOPs', t: 'فتاتي الجمعة', o: 'His Girl Friday', y: 1940, g: 'كوميديا', ch: 'Artflix - Movie Classics' },
+    { id: 'tap67KjjPu8', t: 'ديتور', o: 'Detour', y: 1945, g: 'نوار وجريمة', ch: 'Timeless Classic Movies' },
+    { id: 'SLQc9kSkRmo', t: 'شاراد', o: 'Charade', y: 1963, g: 'إثارة وكوميديا', ch: 'Shout! Studios' },
+    { id: 't38KCuicM3Y', t: 'اهزم الشيطان', o: 'Beat the Devil', y: 1953, g: 'جريمة وكوميديا', ch: 'BlimeyTV' },
+    { id: 'H91BxkBXttE', t: 'بيت الموتى الأحياء', o: 'Night of the Living Dead', y: 1968, g: 'رعب', ch: 'Timeless Classic Movies' },
+    { id: 'vNYg4YWkp0k', t: 'أرواح الكرنفال', o: 'Carnival of Souls', y: 1962, g: 'رعب', ch: 'Cult Cinema Classics' },
+    { id: 'FC6jFoYm3xs', t: 'نوسفيراتو', o: 'Nosferatu', y: 1922, g: 'رعب صامت', ch: 'Timeless Classic Movies' },
+    { id: 'enwB5zZfaV4', t: 'متروبوليس', o: 'Metropolis', y: 1927, g: 'خيال علمي', ch: 'VinFlix' },
+    { id: 'luIuvnKjb6E', t: 'بلان 9 من الفضاء الخارجي', o: 'Plan 9 from Outer Space', y: 1957, g: 'خيال علمي', ch: 'Film Masters TV' },
+    { id: 'aZ2CuqGkHZ8', t: 'دكان الرعب الصغير', o: 'The Little Shop of Horrors', y: 1960, g: 'كوميديا سوداء', ch: 'Cult Cinema Classics' },
+    { id: 'D_UdtS-8QS0', t: 'الجنرال', o: 'The General', y: 1926, g: 'صامت ومغامرة', ch: 'Laurel & Hardy' },
+    { id: 'gN5OLNaFk0I', t: 'شيرلوك جونيور', o: 'Sherlock Jr.', y: 1924, g: 'كوميديا صامتة', ch: 'Really Old Hollywood' },
+    { id: 'ThlmJ1P0Zr0', t: 'الطفل', o: 'The Kid', y: 1921, g: 'صامت ودراما', ch: 'PhantomReel' }
+  ];
+
+  let ytApiPromise = null, ytPlayer = null;
+
+  function iso2sec(s) {
+    const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s || '');
+    if (!m) return 0;
+    return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0);
+  }
+
+  function loadYT() {
+    if (ytApiPromise) return ytApiPromise;
+    ytApiPromise = new Promise(res => {
+      window.onYouTubeIframeAPIReady = () => res();
+      const s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      s.onerror = () => res();
+      document.head.appendChild(s);
+    });
+    return ytApiPromise;
+  }
+
+  function ytScore(v) {
+    let s = 0;
+    if (/official|studios|records|movies|films|classics|cinema|channel|tv/i.test(v.ch || '')) s += 3;
+    if ((v.sec || 0) >= 1200) s += 2;
+    if (/full (movie|film)|كامل|complete/i.test(v.t || '')) s += 1;
+    return s;
+  }
+
+  async function ytApiSearch(q) {
+    const r = await fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=25&q=' + enc(q) + '&key=' + YT_KEY);
+    if (!r.ok) throw new Error('yt api');
+    const j = await r.json();
+    const items = (j.items || []).filter(x => x.id && x.id.videoId).map(x => ({
+      id: x.id.videoId, t: x.snippet.title, o: x.snippet.title, ch: x.snippet.channelTitle, y: (x.snippet.publishedAt || '').slice(0, 4), g: 'يوتيوب', sec: 0
+    }));
+    try {
+      const r2 = await fetch('https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=' + items.map(x => x.id).join(',') + '&key=' + YT_KEY);
+      const j2 = await r2.json();
+      const dur = {};
+      (j2.items || []).forEach(v => { dur[v.id] = iso2sec(v.contentDetails && v.contentDetails.duration); });
+      items.forEach(x => { x.sec = dur[x.id] || 0; });
+    } catch (e) { /* المدد اختيارية */ }
+    return items.sort((a, b) => ytScore(b) - ytScore(a));
+  }
+
+  function ytCard(v) {
+    return '<a class="card" href="#/y/' + v.id + '"><div class="ph"><img src="https://i.ytimg.com/vi/' + v.id + '/hqdefault.jpg" alt="" loading="lazy">' +
+      '<span class="badge yt">يوتيوب</span></div><div class="cap" dir="auto">' + esc(v.t) + '</div></a>';
+  }
+
+  function viewNew(q) {
+    setTab('new');
+    topEl.style.display = '';
+    document.title = 'جديد من يوتيوب — شريف';
+    q = q || '';
+    view.innerHTML =
+      '<div class="ytbar"><span class="ico"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>' +
+      '<div><b>جديد من يوتيوب</b><small>أفلام من قنوات يوتيوب، بتتشغّل جوّه التطبيق بمشغّل يوتيوب الرسمي. الإعلانات جزء من الفيديو وبتفضل زي ما هي.</small></div></div>' +
+      '<div class="searchbar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
+      '<input id="yq" type="search" enterkeyhint="search" placeholder="اسم الفيلم بالإنجليزي…" value="' + esc(q) + '" autocomplete="off"></div>' +
+      '<p class="hint" id="yhint">بندور…</p><div id="yres" class="grid"></div><div class="note" id="ynote"></div>';
+
+    const input = document.getElementById('yq');
+    const res = document.getElementById('yres');
+    const hint = document.getElementById('yhint');
+    const note = document.getElementById('ynote');
+    let seq = 0, timer = 0;
+
+    async function run(term) {
+      const my = ++seq;
+      term = (term || '').trim();
+      hint.textContent = 'بندور…';
+      let items = [];
+      if (YT_KEY && term) {
+        try { items = await ytApiSearch(term); } catch (e) { items = []; }
+        if (my !== seq) return;
+      }
+      const local = CURATED.filter(v => !term || (v.t + ' ' + v.o + ' ' + v.g).toLowerCase().indexOf(term.toLowerCase()) >= 0);
+      if (YT_KEY && term) {
+        items = items.concat(local.filter(l => !items.some(i => i.id === l.id)));
+        hint.textContent = items.length ? 'نتايج من يوتيوب' : 'مفيش نتايج، جرّب كلمة تانية';
+      } else {
+        items = local;
+        hint.textContent = !term ? 'أفلام مختارة، كلها بتتشغّل من غير حساب'
+          : (items.length ? 'من القائمة المختارة' : 'مش في القائمة المختارة — كمّل البحث على يوتيوب');
+      }
+      if (my !== seq) return;
+      res.innerHTML = items.map(ytCard).join('');
+      note.innerHTML = (YT_KEY ? 'البحث من YouTube Data API الرسمي.'
+        : 'البحث الشامل في كل يوتيوب محتاج مفتاح YouTube Data API رسمي. من غير مفتاح، البحث هنا جوّه القائمة المختارة — ') +
+        '<a href="https://www.youtube.com/results?search_query=' + enc(term || 'full movie') + '" target="_blank" rel="noopener">كمّل البحث على يوتيوب</a>.';
+    }
+
+    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => run(input.value), 350); });
+    run(q);
+  }
+
+  function viewYT(id) {
+    setTab('new');
+    topEl.style.display = 'none';
+    const v = CURATED.filter(x => x.id === id)[0];
+    const t = v ? v.t + ' (' + v.y + ')' : '';
+    document.title = (t || 'يوتيوب') + ' — شريف';
+    view.innerHTML =
+      '<div class="wbar"><a class="icon-btn" href="#/new" aria-label="رجوع"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>' +
+      '<div class="title" dir="auto">' + esc(t) + '</div></div>' +
+      '<div class="vwrap"><div id="ytp"></div></div>' +
+      '<div class="wmeta"><h1 dir="auto">' + esc(t) + '</h1>' +
+      '<p class="meta">من يوتيوب' + (v ? ' · ' + esc(v.ch) : '') + ' · بيتشغّل بمشغّل يوتيوب الرسمي، والإعلانات زي ما هي</p>' +
+      '<div class="wrow"><a class="btn ghost" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + enc(id) + '">افتحه في يوتيوب</a></div></div>';
+    loadYT().then(() => {
+      if (!window.YT || !window.YT.Player) return;
+      ytPlayer = new window.YT.Player('ytp', {
+        videoId: id,
+        playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
+        events: { onReady: e => { try { e.target.playVideo(); } catch (_) { } } }
+      });
+    });
+  }
+
   function viewList() {
     setTab('list');
     topEl.style.display = '';
@@ -621,7 +770,10 @@
     const h = location.hash.replace(/^#/, '') || '/';
     const parts = h.split('/').filter(Boolean);
     const kind = parts[0] || '';
+    if (ytPlayer && ytPlayer.destroy) { try { ytPlayer.destroy(); } catch (e) { } ytPlayer = null; }
     document.title = 'شريف';
+    if (kind === 'new') return viewNew(decodeURIComponent((parts[1] || '').replace(/\+/g, ' ')));
+    if (kind === 'y') return viewYT(parts[1] || '');
     if (kind === 't') return viewDetail(decodeURIComponent(parts[1] || ''));
     if (kind === 'w') return viewWatch(decodeURIComponent(parts[1] || ''));
     if (kind === 'search') return viewSearch(decodeURIComponent((parts[1] || '').replace(/\+/g, ' ')));
