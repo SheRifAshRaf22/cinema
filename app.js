@@ -54,7 +54,7 @@
 
   async function wikiInfo(q) {
     try {
-      const u = 'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=extracts&exintro=1&explaintext=1&exsentences=3&generator=search&gsrsearch=' + enc(q) + '&gsrlimit=1';
+      const u = 'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=extracts&exintro=1&explaintext=1&exsentences=3&generator=search&gsrsearch=' + enc(q + ' film television series') + '&gsrlimit=1';
       const r = await fetch(u);
       if (!r.ok) return null;
       const j = await r.json();
@@ -73,7 +73,7 @@
     if (/thriller|crime|detective|mystery|heist|gangster/.test(t)) return 'subject:(crime OR noir OR detective OR mystery)';
     if (/western/.test(t)) return 'subject:(western)';
     if (/romance|romantic/.test(t)) return 'subject:(romance)';
-    if (/sitcom|comedy|comedic/.test(t)) return 'subject:(comedy)';
+    if (/teen|high school|adolescen|coming of age/.test(t)) return 'subject:(drama OR "coming of age") AND subject:(teen OR youth OR school)';\n    if (/sitcom|comedy|comedic/.test(t)) return 'subject:(comedy)';
     if (/animated|animation|cartoon/.test(t)) return 'collection:animationandcartoons';
     if (/war|military|battle/.test(t)) return 'subject:(war)';
     if (/adventure|action|spy/.test(t)) return 'subject:(adventure OR action)';
