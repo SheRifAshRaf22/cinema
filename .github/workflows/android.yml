@@ -41,6 +41,7 @@ jobs:
           printf '%s' "$B64" | tr -d '\n' | base64 -d > android/keystore.p12
           ls -la android/keystore.p12
           test -s android/keystore.p12
+          mkdir -p android/app/src/main/res/mipmap-xxxhdpi
           cp icon-512.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 
       - name: Build release APK
