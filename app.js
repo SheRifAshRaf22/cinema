@@ -213,10 +213,12 @@
       '<div id="rows">' + skeletonRows(4) + '</div>' +
       '<div class="note" style="text-align:center;padding-top:18px">كل الأفلام من مكتبة Internet Archive ومصنّفة ملك عام.<br>التطبيق مش بيستضيف أي محتوى، بيشغّله من المصدر مباشرة.</div>';
 
-    let first = null, heroDone = false;
+    let first = null, heroDone = false, heroFallback = null;
     const rowsBox = document.getElementById('rows');
     rowsBox.innerHTML = '';
-    paintHeroDefault();
+    paintHeroDefault().then(ok => {
+      if (!ok && heroFallback && !heroDone) { heroDone = true; paintHero(heroFallback); }
+    });
     const queue = ROWS.slice();
     let stop = false;
 
@@ -230,7 +232,7 @@
         try {
           const res = await iaSearch(row.q, 18, 1);
           if (!res.items.length) { box.remove(); continue; }
-          if (!first) { first = res.items[0]; if (!heroDone) { heroDone = true; paintHero(first); } }
+          if (!first) { first = res.items[0]; if (!heroFallback) heroFallback = res.items[0]; }
           const strip = box.querySelector('.strip');
           strip.innerHTML = res.items.map(it => cardHTML(it)).join('');
           const more = document.createElement('a');
@@ -265,12 +267,13 @@
       const id = HERO_IDS[(start + i) % HERO_IDS.length];
       try {
         const m = await iaMeta(id);
-        if (!document.getElementById('hero')) return;
+        if (!document.getElementById('hero')) return true;
         paintHero({ id: m.id, title: m.title, year: m.year, subj: m.subj, desc: m.desc.slice(0, 260), poster: m.poster });
         heroDone = true;
-        return;
+        return true;
       } catch (e) { }
     }
+    return false;
   }
 
   function failState() {
