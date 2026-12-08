@@ -48,7 +48,19 @@ public class MainActivity extends Activity {
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
 
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {
+                android.net.Uri uri = request.getUrl();
+                String host = uri.getHost() == null ? "" : uri.getHost();
+                if (host.endsWith("sherifashraf22.github.io")) return false;
+                try {
+                    startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, uri));
+                } catch (Exception ignored) {
+                }
+                return true;
+            }
+        });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
@@ -90,7 +102,14 @@ public class MainActivity extends Activity {
     public boolean onKeyDown(int code, KeyEvent event) {
         if (code == KeyEvent.KEYCODE_BACK) {
             if (customView != null) {
-                web.getWebChromeClient().onHideCustomView();
+                if (customCallback != null) {
+                    customCallback.onCustomViewHidden();
+                }
+                if (customView != null) {
+                    root.removeView(customView);
+                    customView = null;
+                    web.setVisibility(View.VISIBLE);
+                }
                 return true;
             }
             if (web.canGoBack()) {
