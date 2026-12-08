@@ -5,7 +5,7 @@
   const BLOCK = /\b(porn\w*|xxx|erotic\w*|erotica|sexploit\w*|nude|nudist\w*|hentai|hardcore|softcore|fetish\w*|nsfw|sex|sexy|sexual|striptease|burlesque|nudie|girlie|orgy|bawdy)\b/i;
   const FMT = 'mediatype:movies AND format:(MPEG4 OR "h.264") AND year:[1900 TO 1969]';
   const FEATURE = FMT + ' AND collection:feature_films';
-  const ANY = FMT + ' AND (collection:feature_films OR collection:silent_films OR collection:animationandcartoons OR collection:classic_tv OR collection:short_films OR collection:moviesandfilms)';
+  const ANY = FMT + ' AND (collection:feature_films OR collection:silent_films OR collection:animationandcartoons OR collection:classic_tv OR collection:short_films)';
 
   const ROWS = [
     { t: 'الأكثر مشاهدة', q: FEATURE },
@@ -97,7 +97,7 @@
   async function iaSearch(query, rows, page, sort) {
     rows = rows || 18; page = page || 1;
     sort = sort === undefined ? 'downloads desc' : sort;
-    const key = 'q:' + query + ':' + rows + ':' + page + ':' + sort;
+    const key = 'v3:q:' + query + ':' + rows + ':' + page + ':' + sort;
     return cached(key, TTL_SEARCH, async () => {
       const p = new URLSearchParams();
       p.set('q', query); p.set('rows', rows); p.set('page', page); p.set('output', 'json');
@@ -129,7 +129,7 @@
     return 9;
   }
   async function iaMeta(id) {
-    return cached('m:' + id, TTL_META, async () => {
+    return cached('v3:m:' + id, TTL_META, async () => {
       const r = await fetch(IA + '/metadata/' + enc(id), { mode: 'cors' });
       if (!r.ok) throw new Error('meta ' + r.status);
       const j = await r.json();
@@ -297,7 +297,7 @@
     const hint = document.getElementById('hint');
     const moreBox = document.getElementById('more');
 
-    let page = 1, currentQ = q, loading = false, done = false;
+    let page = 1, currentQ = q, seq = 0, done = false;
 
     function render(res, append) {
       if (!res.items.length && !append) {
@@ -312,23 +312,25 @@
     }
 
     async function run(query, append) {
-      if (loading) return;
-      loading = true;
-      if (!append) {
-        results.innerHTML = new Array(6).fill('<div class="card"><div class="ph skel"></div></div>').join('');
-      }
+      const my = ++seq;
+      const raw = /mediatype:|collection:| AND /.test(query);
+      const q1 = raw ? query : ANY + ' AND title:(' + query + ')';
+      if (!append) results.innerHTML = new Array(6).fill('<div class="card"><div class="ph skel"></div></div>').join('');
       try {
-        const res = await iaSearch(query, 24, page, '');
+        let res = await iaSearch(q1, 24, page, 'downloads desc');
+        if (!raw && !append && !res.items.length && page === 1) {
+          res = await iaSearch(ANY + ' AND (' + query + ')', 24, page, 'downloads desc');
+        }
+        if (my !== seq) return;
         render(res, append);
         done = res.items.length < 24;
         moreBox.innerHTML = done ? '' : '<button class="btn ghost" id="moreBtn">شوف المزيد</button>';
         const mb = document.getElementById('moreBtn');
         if (mb) mb.onclick = () => { page++; run(currentQ, true); };
       } catch (e) {
-        if (!append) failState();
-        else toast('تعذر تحميل المزيد');
+        if (my !== seq) return;
+        if (!append) failState(); else toast('تعذر تحميل المزيد');
       }
-      loading = false;
     }
 
     let t;
