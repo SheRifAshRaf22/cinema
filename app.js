@@ -2,7 +2,7 @@
 /* شريف — مشاهدة أفلام من مكتبات الملك العام (Internet Archive) */
 (function () {
   const IA = 'https://archive.org';
-  const BLOCK = /\b(porn\w*|xxx|erotic\w*|erotica|sexploit\w*|nude|nudist\w*|hentai|hardcore|softcore|fetish\w*|nsfw)\b/i;
+  const BLOCK = /\b(porn\w*|xxx|erotic\w*|erotica|sexploit\w*|nude|nudist\w*|hentai|hardcore|softcore|fetish\w*|nsfw|sex|sexy|sexual|striptease|burlesque|nudie|girlie|orgy|bawdy)\b/i;
   const FMT = 'mediatype:movies AND format:(MPEG4 OR "h.264") AND year:[1900 TO 1969]';
   const FEATURE = FMT + ' AND collection:feature_films';
   const ANY = FMT + ' AND (collection:feature_films OR collection:silent_films OR collection:animationandcartoons OR collection:classic_tv OR collection:short_films OR collection:moviesandfilms)';
@@ -20,6 +20,13 @@
     { t: 'رسوم متحركة', q: FMT + ' AND collection:animationandcartoons' },
     { t: 'مسلسلات وحلقات قديمة', q: FMT + ' AND collection:classic_tv' },
     { t: 'أفلام قصيرة', q: FMT + ' AND collection:short_films' }
+  ];
+
+  const HERO_IDS = [
+    'his_girl_friday', 'house_on_haunted_hill_ipod', 'Charade_1953', 'CarnivalofSouls',
+    'Detour', 'TheStranger_0', 'MyManGodfrey1936', 'The_General_Buster_Keaton',
+    'Nosferatu_most_complete_version_93_mins.', 'ThePhantomoftheOpera', 'meet_john_doe',
+    'BeatTheDevil1953', 'TheLastManOnEarth_72', 'doa_ipod'
   ];
 
   const view = document.getElementById('view');
@@ -200,9 +207,10 @@
       '<div id="rows">' + skeletonRows(4) + '</div>' +
       '<div class="note" style="text-align:center;padding-top:18px">كل الأفلام من مكتبة Internet Archive ومصنّفة ملك عام.<br>التطبيق مش بيستضيف أي محتوى، بيشغّله من المصدر مباشرة.</div>';
 
-    let first = null;
+    let first = null, heroDone = false;
     const rowsBox = document.getElementById('rows');
     rowsBox.innerHTML = '';
+    paintHeroDefault();
     const queue = ROWS.slice();
     let stop = false;
 
@@ -216,7 +224,7 @@
         try {
           const res = await iaSearch(row.q, 18, 1);
           if (!res.items.length) { box.remove(); continue; }
-          if (!first) { first = res.items[0]; paintHero(first); }
+          if (!first) { first = res.items[0]; if (!heroDone) { heroDone = true; paintHero(first); } }
           const strip = box.querySelector('.strip');
           strip.innerHTML = res.items.map(it => cardHTML(it)).join('');
           const more = document.createElement('a');
@@ -243,6 +251,20 @@
       '<div class="hero-btns">' +
       '<a class="btn primary" href="#/t/' + enc(it.id) + '"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>شاهد الآن</a>' +
       '<a class="btn ghost" href="#/t/' + enc(it.id) + '">التفاصيل</a></div></div>';
+  }
+
+  async function paintHeroDefault() {
+    const start = Math.floor(Date.now() / 864e5) % HERO_IDS.length;
+    for (let i = 0; i < 3; i++) {
+      const id = HERO_IDS[(start + i) % HERO_IDS.length];
+      try {
+        const m = await iaMeta(id);
+        if (!document.getElementById('hero')) return;
+        paintHero({ id: m.id, title: m.title, year: m.year, subj: m.subj, desc: m.desc.slice(0, 260), poster: m.poster });
+        heroDone = true;
+        return;
+      } catch (e) { }
+    }
   }
 
   function failState() {
