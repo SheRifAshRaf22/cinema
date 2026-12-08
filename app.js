@@ -94,14 +94,15 @@
       poster: IA + '/services/img/' + enc(d.identifier)
     };
   }
-  async function iaSearch(query, rows, page) {
+  async function iaSearch(query, rows, page, sort) {
     rows = rows || 18; page = page || 1;
-    const key = 'q:' + query + ':' + rows + ':' + page;
+    sort = sort === undefined ? 'downloads desc' : sort;
+    const key = 'q:' + query + ':' + rows + ':' + page + ':' + sort;
     return cached(key, TTL_SEARCH, async () => {
       const p = new URLSearchParams();
       p.set('q', query); p.set('rows', rows); p.set('page', page); p.set('output', 'json');
       ['identifier', 'title', 'year', 'subject', 'description', 'downloads'].forEach(f => p.append('fl[]', f));
-      p.append('sort[]', 'downloads desc');
+      if (sort) p.append('sort[]', sort);
       const r = await fetch(IA + '/advancedsearch.php?' + p.toString(), { mode: 'cors' });
       if (!r.ok) throw new Error('search ' + r.status);
       const j = await r.json();
@@ -305,7 +306,9 @@
         return;
       }
       hint.textContent = 'لقينا ' + res.total.toLocaleString('ar-EG') + ' نتيجة';
-      results.insertAdjacentHTML('beforeend', res.items.map(it => cardHTML(it)).join(''));
+      const html = res.items.map(it => cardHTML(it)).join('');
+      if (append) results.insertAdjacentHTML('beforeend', html);
+      else results.innerHTML = html;
     }
 
     async function run(query, append) {
@@ -315,7 +318,7 @@
         results.innerHTML = new Array(6).fill('<div class="card"><div class="ph skel"></div></div>').join('');
       }
       try {
-        const res = await iaSearch(query, 24, page);
+        const res = await iaSearch(query, 24, page, '');
         render(res, append);
         done = res.items.length < 24;
         moreBox.innerHTML = done ? '' : '<button class="btn ghost" id="moreBtn">شوف المزيد</button>';
@@ -346,6 +349,7 @@
       currentQ = FEATURE;
       run(currentQ, false);
       hint.textContent = 'مقترحات مشهورة';
+      input.focus();
     } else {
       run(q, false);
     }
