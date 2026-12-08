@@ -377,8 +377,14 @@
       if (info && sub) sub.textContent = info.text.slice(0, 150) + (info.text.length > 150 ? '…' : '');
       try {
         const res = await iaSearch(FMT + ' AND collection:feature_films AND ' + genreQuery(info && info.text), 14, 1, 'downloads desc');
+        let items = res.items;
+        if (items.length < 6) {
+          const extra = await iaSearch(FMT + ' AND collection:feature_films', 12, 1, 'downloads desc');
+          const seen = {};
+          items = items.concat(extra.items).filter(x => (seen[x.id] ? false : (seen[x.id] = 1)));
+        }
         if (strip) {
-          strip.innerHTML = res.items.length ? res.items.map(it => cardHTML(it)).join('')
+          strip.innerHTML = items.length ? items.slice(0, 14).map(it => cardHTML(it)).join('')
             : '<div class="empty" style="padding:16px">مفيش حاجة قريبة منها في المكتبة المجانية.</div>';
         }
       } catch (e) { if (strip) strip.innerHTML = ''; }
