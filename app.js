@@ -1,0 +1,464 @@
+'use strict';
+/* شريف — مشاهدة أفلام من مكتبات الملك العام (Internet Archive) */
+(function () {
+  const IA = 'https://archive.org';
+  const BLOCK = /\b(porn\w*|xxx|erotic\w*|erotica|sexploit\w*|nude|nudist\w*|hentai|hardcore|softcore|fetish\w*|nsfw)\b/i;
+  const FMT = 'mediatype:movies AND format:(MPEG4 OR "h.264") AND year:[1900 TO 1969]';
+  const FEATURE = FMT + ' AND collection:feature_films';
+  const ANY = FMT + ' AND (collection:feature_films OR collection:silent_films OR collection:animationandcartoons OR collection:classic_tv OR collection:short_films OR collection:moviesandfilms)';
+
+  const ROWS = [
+    { t: 'الأكثر مشاهدة', q: FEATURE },
+    { t: 'نوار وجريمة', q: FEATURE + ' AND subject:(noir OR crime OR detective OR mystery)' },
+    { t: 'رعب', q: FEATURE + ' AND subject:(horror OR monster)' },
+    { t: 'خيال علمي', q: FEATURE + ' AND subject:("science fiction" OR space OR "sci-fi" OR aliens)' },
+    { t: 'كوميديا', q: FEATURE + ' AND subject:(comedy OR "romantic comedy")' },
+    { t: 'مغامرة وأكشن', q: FEATURE + ' AND subject:(adventure OR action OR western OR war)' },
+    { t: 'دراما', q: FEATURE + ' AND subject:drama' },
+    { t: 'عائلة وأطفال', q: FEATURE + ' AND subject:(family OR children OR animation OR fantasy)' },
+    { t: 'أفلام صامتة', q: FMT + ' AND year:[1900 TO 1935] AND collection:silent_films' },
+    { t: 'رسوم متحركة', q: FMT + ' AND collection:animationandcartoons' },
+    { t: 'مسلسلات وحلقات قديمة', q: FMT + ' AND collection:classic_tv' },
+    { t: 'أفلام قصيرة', q: FMT + ' AND collection:short_films' }
+  ];
+
+  const view = document.getElementById('view');
+  const tabsEl = document.getElementById('tabs');
+  const toastEl = document.getElementById('toast');
+  const topEl = document.getElementById('top');
+
+  /* ---------- tiny helpers ---------- */
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const strip = s => String(s || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+  const enc = s => encodeURIComponent(String(s));
+
+  const LS = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) { } }
+  };
+
+  let toastTimer;
+  function toast(msg, ms) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('on'), ms || 2400);
+  }
+
+  function durText(sec) {
+    sec = Math.round(sec || 0);
+    if (!sec) return '';
+    const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    return h ? h + 'س ' + m + 'د' : m + 'د';
+  }
+  function pct(p) { return Math.max(2, Math.min(100, Math.round((p || 0) * 100))); }
+
+  /* ---------- cache ---------- */
+  const TTL_SEARCH = 12 * 3600e3, TTL_META = 7 * 24 * 3600e3;
+  async function cached(key, ttl, fn) {
+    const c = LS.get(key);
+    if (c && Date.now() - c.t < ttl) return c.v;
+    const v = await fn();
+    LS.set(key, { t: Date.now(), v: v });
+    return v;
+  }
+
+  /* ---------- archive.org ---------- */
+  function keep(d) {
+    const subj = Array.isArray(d.subject) ? d.subject.join(' ') : (d.subject || '');
+    const desc = Array.isArray(d.description) ? d.description.join(' ') : (d.description || '');
+    return !BLOCK.test([d.title, subj, desc].join(' '));
+  }
+  function norm(d) {
+    const desc = Array.isArray(d.description) ? d.description.join(' ') : d.description;
+    return {
+      id: d.identifier,
+      title: strip(d.title) || d.identifier,
+      year: String(d.year || '').slice(0, 4),
+      subj: (Array.isArray(d.subject) ? d.subject : String(d.subject || '').split(';')).map(s => strip(s)).filter(Boolean).slice(0, 4),
+      desc: strip(desc).slice(0, 900),
+      poster: IA + '/services/img/' + enc(d.identifier)
+    };
+  }
+  async function iaSearch(query, rows, page) {
+    rows = rows || 18; page = page || 1;
+    const key = 'q:' + query + ':' + rows + ':' + page;
+    return cached(key, TTL_SEARCH, async () => {
+      const p = new URLSearchParams();
+      p.set('q', query); p.set('rows', rows); p.set('page', page); p.set('output', 'json');
+      ['identifier', 'title', 'year', 'subject', 'description', 'downloads'].forEach(f => p.append('fl[]', f));
+      p.append('sort[]', 'downloads desc');
+      const r = await fetch(IA + '/advancedsearch.php?' + p.toString(), { mode: 'cors' });
+      if (!r.ok) throw new Error('search ' + r.status);
+      const j = await r.json();
+      const docs = ((j.response && j.response.docs) || []).filter(keep);
+      return { total: (j.response && j.response.numFound) || 0, items: docs.map(norm) };
+    });
+  }
+
+  function parseLen(v) {
+    if (!v) return 0;
+    if (/^\d+(\.\d+)?$/.test(String(v))) return parseFloat(v);
+    const parts = String(v).split(':').map(Number);
+    if (parts.some(isNaN)) return 0;
+    return parts.reduce((a, b) => a * 60 + b, 0);
+  }
+  function rank(f) {
+    const n = f.name.toLowerCase(), fm = (f.format || '').toLowerCase();
+    if (/512kb/.test(n)) return 1;
+    if (/\.ia\.mp4$/.test(n)) return 2;
+    if (fm.indexOf('h.264') === 0) return 3;
+    if (fm.indexOf('mpeg4') === 0) return 4;
+    if (/\.mp4$/.test(n)) return 5;
+    if (/\.webm$/.test(n)) return 6;
+    return 9;
+  }
+  async function iaMeta(id) {
+    return cached('m:' + id, TTL_META, async () => {
+      const r = await fetch(IA + '/metadata/' + enc(id), { mode: 'cors' });
+      if (!r.ok) throw new Error('meta ' + r.status);
+      const j = await r.json();
+      const md = j.metadata || {};
+      if (md['access-restricted-item'] === 'true' || md['access-restricted-item'] === true) throw new Error('restricted');
+      const files = (j.files || []).filter(f => f.name && /\.(mp4|m4v|webm|ogv)$/i.test(f.name))
+        .map(f => ({
+          name: f.name,
+          fmt: f.format || '',
+          size: +f.size || 0,
+          len: parseLen(f.length),
+          url: IA + '/download/' + enc(id) + '/' + f.name.split('/').map(enc).join('/')
+        }))
+        .sort((a, b) => rank(a) - rank(b));
+      if (!files.length) throw new Error('noplay');
+      const subj = (Array.isArray(md.subject) ? md.subject : String(md.subject || '').split(';')).map(s => strip(s)).filter(Boolean);
+      return {
+        id: id,
+        title: strip(md.title) || id,
+        year: String(md.year || md.date || '').slice(0, 4),
+        desc: strip(md.description).slice(0, 2000),
+        creator: strip(Array.isArray(md.creator) ? md.creator.join(', ') : md.creator).slice(0, 120),
+        subj: subj.slice(0, 6),
+        len: files[0].len,
+        files: files,
+        poster: IA + '/services/img/' + enc(id),
+        page: IA + '/details/' + enc(id)
+      };
+    });
+  }
+
+  /* ---------- personal lists ---------- */
+  const getFav = () => LS.get('fav', []);
+  function isFav(id) { return getFav().some(f => f.id === id); }
+  function toggleFav(item) {
+    let f = getFav();
+    if (f.some(x => x.id === item.id)) { f = f.filter(x => x.id !== item.id); toast('اتشال من قائمتك'); }
+    else { f.unshift({ id: item.id, title: item.title, poster: item.poster, year: item.year || '' }); toast('اتضاف لقائمتك'); }
+    LS.set('fav', f.slice(0, 200));
+    return isFav(item.id);
+  }
+  const getProg = () => LS.get('prog', {});
+  function setProg(id, obj) { const p = getProg(); if (obj) p[id] = obj; else delete p[id]; LS.set('prog', p); }
+  function continueList() {
+    const p = getProg();
+    return Object.keys(p).map(k => Object.assign({ id: k }, p[k]))
+      .filter(x => x.p > 0.01 && x.p < 0.97 && x.at)
+      .sort((a, b) => b.at - a.at).slice(0, 12);
+  }
+
+  /* ---------- card rendering ---------- */
+  function cardHTML(it, extra) {
+    const prog = getProg()[it.id];
+    return '<a class="card" href="#/t/' + enc(it.id) + '">' +
+      '<div class="ph"><img loading="lazy" decoding="async" src="' + esc(it.poster) + '" alt="" onerror="this.style.display=\'none\'">' +
+      (it.year ? '<span class="badge">' + esc(it.year) + '</span>' : '') +
+      (prog && prog.p > 0.01 ? '<div style="position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.22)"><div style="height:100%;width:' + pct(prog.p) + '%;background:#e11d2e"></div></div>' : '') +
+      '</div><span class="cap">' + esc(it.title) + '</span></a>';
+  }
+
+  /* ---------- views ---------- */
+  function skeletonRows(n) {
+    let h = '';
+    for (let i = 0; i < n; i++) {
+      h += '<div class="row"><h2 class="skel" style="height:16px;width:130px;border-radius:6px;color:transparent">&nbsp;</h2><div class="strip">';
+      for (let j = 0; j < 4; j++) h += '<div class="card"><div class="ph skel"></div></div>';
+      h += '</div></div>';
+    }
+    return h;
+  }
+
+  async function viewHome() {
+    setTab('home');
+    topEl.style.display = '';
+    const cw = continueList();
+    view.innerHTML =
+      '<section id="hero"><div class="bg skel"></div><div class="inner">' +
+      '<h1 class="skel" style="height:26px;width:60%;border-radius:8px;color:transparent">&nbsp;</h1>' +
+      '<div class="meta skel" style="height:14px;width:40%;border-radius:6px;color:transparent">&nbsp;</div>' +
+      '</div></section>' +
+      (cw.length ? '<div class="row" id="row-cont"><h2>كمّل من حيث ما وقفت</h2><div class="strip">' + cw.map(x => cardHTML(x)).join('') + '</div></div>' : '') +
+      '<div id="rows">' + skeletonRows(4) + '</div>' +
+      '<div class="note" style="text-align:center;padding-top:18px">كل الأفلام من مكتبة Internet Archive ومصنّفة ملك عام.<br>التطبيق مش بيستضيف أي محتوى، بيشغّله من المصدر مباشرة.</div>';
+
+    let first = null;
+    const rowsBox = document.getElementById('rows');
+    rowsBox.innerHTML = '';
+    const queue = ROWS.slice();
+    let stop = false;
+
+    async function worker() {
+      while (queue.length && !stop) {
+        const row = queue.shift();
+        const box = document.createElement('div');
+        box.className = 'row';
+        box.innerHTML = '<h2>' + esc(row.t) + '</h2><div class="strip">' + new Array(4).fill('<div class="card"><div class="ph skel"></div></div>').join('') + '</div>';
+        rowsBox.appendChild(box);
+        try {
+          const res = await iaSearch(row.q, 18, 1);
+          if (!res.items.length) { box.remove(); continue; }
+          if (!first) { first = res.items[0]; paintHero(first); }
+          const strip = box.querySelector('.strip');
+          strip.innerHTML = res.items.map(it => cardHTML(it)).join('');
+          const more = document.createElement('a');
+          more.className = 'card'; more.href = '#/search/' + enc(row.q); more.style.display = 'grid'; more.style.placeItems = 'center';
+          more.style.background = '#16161c'; more.style.color = '#c9c9d3'; more.style.fontSize = '12px';
+          more.innerHTML = '<span style="padding:10px;text-align:center">شوف الكل<br>←</span>';
+          strip.appendChild(more);
+        } catch (e) {
+          if (!first) { failState(e); stop = true; return; }
+          box.remove();
+        }
+      }
+    }
+    await Promise.all([worker(), worker(), worker()]);
+  }
+
+  function paintHero(it) {
+    const hero = document.getElementById('hero');
+    if (!hero) return;
+    hero.innerHTML = '<div class="bg" style="background-image:url(\'' + it.poster + '\')"></div>' +
+      '<div class="inner"><h1>' + esc(it.title) + '</h1>' +
+      '<div class="meta">' + esc([it.year, (it.subj || []).slice(0, 2).join(' • ')].filter(Boolean).join(' • ')) + '</div>' +
+      '<p class="desc">' + esc(it.desc) + '</p>' +
+      '<div class="hero-btns">' +
+      '<a class="btn primary" href="#/t/' + enc(it.id) + '"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>شاهد الآن</a>' +
+      '<a class="btn ghost" href="#/t/' + enc(it.id) + '">التفاصيل</a></div></div>';
+  }
+
+  function failState() {
+    view.innerHTML = '<div class="empty"><div style="font-size:15px;color:#e6e6ee;margin-bottom:8px">مش قادر أوصل لمكتبة الأفلام</div>' +
+      'اتأكد إن النت شغال وجرب تاني.<br><br>' +
+      '<button class="btn ghost" onclick="location.reload()">حاول تاني</button></div>';
+  }
+
+  async function viewSearch(q) {
+    setTab('search');
+    topEl.style.display = '';
+    q = q || '';
+    view.innerHTML = '<div class="searchbar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
+      '<input id="q" type="search" enterkeyhint="search" placeholder="اسم الفيلم بالإنجليزي…" value="' + esc(q) + '" autocomplete="off"></div>' +
+      '<p class="hint" id="hint">اكتب اسم فيلم أو ممثل، أو اختار من الأقسام تحت.</p>' +
+      '<div id="results" class="grid"></div><div id="more" style="text-align:center;padding:0 16px 24px"></div>';
+
+    const input = document.getElementById('q');
+    const results = document.getElementById('results');
+    const hint = document.getElementById('hint');
+    const moreBox = document.getElementById('more');
+
+    let page = 1, currentQ = q, loading = false, done = false;
+
+    function render(res, append) {
+      if (!res.items.length && !append) {
+        results.innerHTML = '';
+        hint.textContent = 'مفيش نتايج للاسم دا. جرب اسم تاني بالإنجليزي.';
+        return;
+      }
+      hint.textContent = 'لقينا ' + res.total.toLocaleString('ar-EG') + ' نتيجة';
+      results.insertAdjacentHTML('beforeend', res.items.map(it => cardHTML(it)).join(''));
+    }
+
+    async function run(query, append) {
+      if (loading) return;
+      loading = true;
+      if (!append) {
+        results.innerHTML = new Array(6).fill('<div class="card"><div class="ph skel"></div></div>').join('');
+      }
+      try {
+        const res = await iaSearch(query, 24, page);
+        render(res, append);
+        done = res.items.length < 24;
+        moreBox.innerHTML = done ? '' : '<button class="btn ghost" id="moreBtn">شوف المزيد</button>';
+        const mb = document.getElementById('moreBtn');
+        if (mb) mb.onclick = () => { page++; run(currentQ, true); };
+      } catch (e) {
+        if (!append) failState();
+        else toast('تعذر تحميل المزيد');
+      }
+      loading = false;
+    }
+
+    let t;
+    input.addEventListener('input', () => {
+      clearTimeout(t);
+      const v = input.value.trim();
+      t = setTimeout(() => {
+        currentQ = v; page = 1; done = false;
+        if (v.length < 2) { results.innerHTML = ''; hint.textContent = 'اكتب حرفين على الأقل.'; moreBox.innerHTML = ''; return; }
+        try { history.replaceState(null, '', '#/search/' + enc(v)); } catch (e) { }
+        results.innerHTML = '';
+        run(v, false);
+      }, 420);
+    });
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur(); });
+
+    if (!q) {
+      currentQ = FEATURE;
+      run(currentQ, false);
+      hint.textContent = 'مقترحات مشهورة';
+    } else {
+      run(q, false);
+    }
+  }
+
+  async function viewDetail(id) {
+    setTab('');
+    topEl.style.display = 'none';
+    view.innerHTML = '<div class="detail-hero"><div class="bg skel"></div><div class="inner"><div class="poster skel"></div>' +
+      '<div style="flex:1"><h1 class="skel" style="height:22px;border-radius:8px;color:transparent">&nbsp;</h1>' +
+      '<div class="meta skel" style="height:13px;width:60%;border-radius:6px;color:transparent">&nbsp;</div></div></div></div>' +
+      '<div class="actions"><span class="btn primary" style="opacity:.5">شاهد الآن</span></div>';
+
+    let m;
+    try { m = await iaMeta(id); }
+    catch (e) {
+      view.innerHTML = '<div class="wbar"><a class="icon-btn" href="#/" aria-label="رجوع"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a></div>' +
+        '<div class="empty">الفيلم دا مش متاح للتشغيل من المكتبة.<br>جرب فيلم تاني.</div>';
+      return;
+    }
+    const prog = getProg()[id];
+    const pctTxt = prog && prog.p > 0.02 ? ' <span style="color:#e11d2e">• كمّل من ' + Math.round(prog.p * 100) + '%</span>' : '';
+    document.title = m.title + ' — شريف';
+    view.innerHTML =
+      '<div class="detail-hero"><div class="bg" style="background-image:url(\'' + m.poster + '\')"></div>' +
+      '<div class="inner"><img class="poster" src="' + esc(m.poster) + '" alt="" onerror="this.style.visibility=\'hidden\'">' +
+      '<div style="flex:1"><h1>' + esc(m.title) + '</h1>' +
+      '<p class="meta">' + esc([m.year, durText(m.len), m.creator].filter(Boolean).join(' • ')) + '</p>' +
+      '<p class="meta">من مكتبة Internet Archive · ملك عام</p>' +
+      '</div></div></div>' +
+      '<div class="actions">' +
+      '<a class="btn primary" href="#/w/' + enc(m.id) + '"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>' + (prog && prog.p > 0.02 ? 'كمّل المشاهدة' : 'شاهد الآن') + '</a>' +
+      '<button class="btn ghost" id="favBtn" style="flex:0 0 auto;padding:13px 16px"><svg viewBox="0 0 24 24"><path d="M12 17.3l-6.2 3.7 1.6-7-5.4-4.7 7.1-.6L12 2l2.9 6.7 7.1.6-5.4 4.7 1.6 7z"/></svg></button>' +
+      '</div>' +
+      (m.subj.length ? '<div class="section"><div class="tags">' + m.subj.map(s => '<span class="tag">' + esc(s) + '</span>').join('') + '</div></div>' : '') +
+      '<div class="section"><p id="dsc">' + esc(m.desc.slice(0, 420)) + (m.desc.length > 420 ? '…' : '') + '</p>' +
+      (m.desc.length > 420 ? '<button class="btn ghost" id="moreDsc" style="padding:8px 14px;font-size:12.5px">المزيد</button>' : '') + '</div>' +
+      '<div class="note">المصدر: <a href="' + esc(m.page) + '" target="_blank" rel="noopener">صفحة الفيلم على Internet Archive</a>' + pctTxt + '</div>';
+
+    const favBtn = document.getElementById('favBtn');
+    const paintFav = () => { favBtn.style.color = isFav(id) ? '#e11d2e' : ''; favBtn.querySelector('svg').style.fill = isFav(id) ? '#e11d2e' : 'none'; };
+    paintFav();
+    favBtn.onclick = () => { toggleFav({ id: id, title: m.title, poster: m.poster, year: m.year }); paintFav(); };
+    const md = document.getElementById('moreDsc');
+    if (md) md.onclick = () => { document.getElementById('dsc').textContent = m.desc; md.remove(); };
+    window.scrollTo(0, 0);
+  }
+
+  async function viewWatch(id) {
+    setTab('');
+    topEl.style.display = 'none';
+    let m;
+    try { m = await iaMeta(id); }
+    catch (e) {
+      view.innerHTML = '<div class="empty">الفيلم دا مش متاح للتشغيل.</div>';
+      return;
+    }
+    document.title = m.title + ' — شريف';
+    let idx = 0;
+    const saved = getProg()[id];
+    view.innerHTML =
+      '<div class="wbar"><a class="icon-btn" href="#/t/' + enc(id) + '" aria-label="رجوع"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>' +
+      '<div class="title">' + esc(m.title) + '</div></div>' +
+      '<div class="vwrap"><video id="v" controls playsinline preload="metadata" poster="' + esc(m.poster) + '" src="' + esc(m.files[0].url) + '"></video></div>' +
+      '<div class="wmeta"><h1>' + esc(m.title) + '</h1>' +
+      '<p class="meta">' + esc([m.year, durText(m.len), m.creator].filter(Boolean).join(' • ')) + '</p>' +
+      '<div class="wrow">' +
+      (m.files.length > 1 ? '<select class="select" id="qual">' + m.files.map((f, i) => '<option value="' + i + '">' + esc(qLabel(f, i)) + '</option>').join('') + '</select>' : '') +
+      '<a class="select" href="' + esc(m.page) + '" target="_blank" rel="noopener">المصدر</a>' +
+      '<button class="select" id="fav2">' + (isFav(id) ? 'في قائمتك' : 'أضف لقائمتك') + '</button>' +
+      '</div>' +
+      '<p class="note" style="padding:14px 0 0">التشغيل مباشر من Internet Archive. لو الفيلم وقف، جرب جودة تانية من القائمة.</p></div>';
+
+    const v = document.getElementById('v');
+    let last = 0;
+    v.addEventListener('loadedmetadata', () => {
+      if (saved && saved.t > 30 && v.duration && saved.t < v.duration - 20) {
+        v.currentTime = saved.t;
+        toast('بنكمل من حيث وقفت');
+      }
+    });
+    v.addEventListener('timeupdate', () => {
+      if (!v.duration) return;
+      const now = Date.now();
+      if (now - last < 4000) return;
+      last = now;
+      setProg(id, { t: v.currentTime, d: v.duration, p: v.currentTime / v.duration, title: m.title, poster: m.poster, year: m.year, at: now });
+    });
+    v.addEventListener('ended', () => { setProg(id, null); toast('خلصت الفيلم 👍'); });
+    v.addEventListener('error', () => {
+      if (idx + 1 < m.files.length) { idx++; v.src = m.files[idx].url; v.play().catch(() => { }); toast('بنغير الجودة…'); }
+      else toast('المشاهدة مش شغالة على الملف دا دلوقتي');
+    });
+    const qual = document.getElementById('qual');
+    if (qual) qual.onchange = () => {
+      const t = v.currentTime; idx = +qual.value;
+      v.src = m.files[idx].url;
+      v.addEventListener('loadedmetadata', () => { v.currentTime = t; }, { once: true });
+      v.play().catch(() => { });
+    };
+    const fav2 = document.getElementById('fav2');
+    fav2.onclick = () => { toggleFav({ id: id, title: m.title, poster: m.poster, year: m.year }); fav2.textContent = isFav(id) ? 'في قائمتك' : 'أضف لقائمتك'; };
+  }
+  function qLabel(f, i) {
+    const mb = f.size ? Math.round(f.size / 1048576) + ' ميجا' : '';
+    const tag = /512kb/i.test(f.name) ? 'خفيفة (موفّر)' : (/\.ia\.mp4$/i.test(f.name) || /h\.264/i.test(f.fmt) ? 'متوسطة' : 'أعلى جودة');
+    return tag + (mb ? ' · ' + mb : '');
+  }
+
+  function viewList() {
+    setTab('list');
+    topEl.style.display = '';
+    const fav = getFav(), cw = continueList();
+    if (!fav.length && !cw.length) {
+      view.innerHTML = '<div class="empty"><div style="font-size:15px;color:#e6e6ee;margin-bottom:6px">قائمتك فاضية</div>' +
+        'افتح أي فيلم ودوس ♥ عشان تلاقيه هنا.<br><br><a class="btn ghost" href="#/">اتفرج على الأفلام</a></div>';
+      return;
+    }
+    view.innerHTML =
+      (cw.length ? '<div class="row"><h2>كمّل من حيث ما وقفت</h2><div class="strip">' + cw.map(x => cardHTML(x)).join('') + '</div></div>' : '') +
+      (fav.length ? '<div class="row"><h2>قائمتك</h2><div class="grid">' + fav.map(x => cardHTML(x)).join('') + '</div></div>' : '');
+  }
+
+  function setTab(name) {
+    Array.prototype.forEach.call(tabsEl.children, a => a.classList.toggle('on', a.dataset.tab === name));
+  }
+
+  /* ---------- router ---------- */
+  let lastHomeScroll = 0;
+  function route() {
+    const h = location.hash.replace(/^#/, '') || '/';
+    const parts = h.split('/').filter(Boolean);
+    const kind = parts[0] || '';
+    document.title = 'شريف';
+    if (kind === 't') return viewDetail(decodeURIComponent(parts[1] || ''));
+    if (kind === 'w') return viewWatch(decodeURIComponent(parts[1] || ''));
+    if (kind === 'search') return viewSearch(decodeURIComponent((parts[1] || '').replace(/\+/g, ' ')));
+    if (kind === 'list') return viewList();
+    return viewHome();
+  }
+  window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+
+  const sb = document.getElementById('searchBtn');
+  sb.onclick = () => { location.hash = '#/search'; };
+
+  route();
+})();
