@@ -399,6 +399,7 @@
         moreBox.innerHTML = done ? '' : '<button class="btn ghost" id="moreBtn">شوف المزيد</button>';
         const mb = document.getElementById('moreBtn');
         if (mb) mb.onclick = () => { page++; run(currentQ, true); };
+        if (!append && !raw && res.items.length < 3) showFallback(query);
       } catch (e) {
         if (my !== seq) return;
         if (!append) failState(); else toast('تعذر تحميل المزيد');
