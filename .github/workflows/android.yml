@@ -68,8 +68,8 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.1
-          name: شريف 1.0.1
+          tag_name: v1.0.2
+          name: شريف 1.0.2
           body: |
             تطبيق شريف للأفلام — نسخة أندرويد.
             يفتح نفس التطبيق اللي على sherifashraf22.github.io/cinema
