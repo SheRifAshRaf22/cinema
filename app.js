@@ -53,33 +53,55 @@
   }
 
   async function wikiInfo(q) {
+    const q2 = enc(q + ' film television series');
+    const base = 'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=extracts|langlinks&exintro=1&explaintext=1&exsentences=3&lllang=ar&generator=search&gsrsearch=' + q2 + '&gsrlimit=1';
+    let en = null, arTitle = null;
     try {
-      const u = 'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=extracts&exintro=1&explaintext=1&exsentences=3&generator=search&gsrsearch=' + enc(q + ' film television series') + '&gsrlimit=1';
-      const r = await fetch(u);
-      if (!r.ok) return null;
-      const j = await r.json();
-      const pages = j.query && j.query.pages;
-      if (!pages) return null;
-      const p = pages[Object.keys(pages)[0]];
-      if (!p || !p.extract) return null;
-      return { title: p.title, text: String(p.extract).replace(/\s+/g, ' ').trim().slice(0, 300) };
-    } catch (e) { return null; }
+      const r = await fetch(base);
+      if (r.ok) {
+        const j = await r.json();
+        const pages = j.query && j.query.pages;
+        if (pages) {
+          const p = pages[Object.keys(pages)[0]];
+          if (p) {
+            en = { title: p.title, text: String(p.extract || '').replace(/\s+/g, ' ').trim().slice(0, 300) };
+            if (p.langlinks && p.langlinks[0] && p.langlinks[0]['*']) arTitle = p.langlinks[0]['*'];
+          }
+        }
+      }
+    } catch (e) { }
+    let ar = null;
+    if (arTitle) {
+      try {
+        const r2 = await fetch('https://ar.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=extracts&exintro=1&explaintext=1&exsentences=2&redirects=1&titles=' + enc(arTitle));
+        if (r2.ok) {
+          const j2 = await r2.json();
+          const pages2 = j2.query && j2.query.pages;
+          if (pages2) {
+            const p2 = pages2[Object.keys(pages2)[0]];
+            if (p2 && p2.extract) ar = { title: p2.title, text: String(p2.extract).replace(/\s+/g, ' ').trim().slice(0, 220) };
+          }
+        }
+      } catch (e) { }
+    }
+    return { en: en, ar: ar };
   }
 
-  function genreQuery(text) {
+  function genreMatch(text) {
     const t = String(text || '').toLowerCase();
-    if (/horror|slasher|zombie|haunted/.test(t)) return 'subject:(horror OR monster)';
-    if (/science fiction|sci-fi|dystopian|space opera/.test(t)) return 'subject:("science fiction" OR space)';
-    if (/thriller|crime|detective|mystery|heist|gangster/.test(t)) return 'subject:(crime OR noir OR detective OR mystery)';
-    if (/western/.test(t)) return 'subject:(western)';
-    if (/romance|romantic/.test(t)) return 'subject:(romance)';
-    if (/teen|high school|adolescen|coming of age/.test(t)) return 'subject:(drama OR "coming of age") AND subject:(teen OR youth OR school)';
-    if (/sitcom|comedy|comedic/.test(t)) return 'subject:(comedy)';
-    if (/animated|animation|cartoon/.test(t)) return 'collection:animationandcartoons';
-    if (/war|military|battle/.test(t)) return 'subject:(war)';
-    if (/adventure|action|spy/.test(t)) return 'subject:(adventure OR action)';
-    if (/fantasy/.test(t)) return 'subject:(fantasy)';
-    return 'subject:(drama)';
+    if (/horror|slasher|zombie|haunted/.test(t)) return { q: 'subject:(horror OR monster)', label: 'رعب' };
+    if (/science fiction|sci-fi|dystopian|space opera/.test(t)) return { q: 'subject:("science fiction" OR space)', label: 'خيال علمي' };
+    if (/thriller|crime|detective|mystery|heist|gangster/.test(t)) return { q: 'subject:(crime OR noir OR detective OR mystery)', label: 'جريمة وإثارة' };
+    if (/western/.test(t)) return { q: 'subject:(western)', label: 'غربي (وسترن)' };
+    if (/romance|romantic/.test(t)) return { q: 'subject:(romance)', label: 'رومانسي' };
+    if (/teen|high school|adolescen|coming of age/.test(t)) return { q: 'subject:(drama OR "coming of age") AND subject:(teen OR youth OR school)', label: 'دراما' };
+    if (/sitcom|comedy|comedic/.test(t)) return { q: 'subject:(comedy)', label: 'كوميديا' };
+    if (/animated|animation|cartoon/.test(t)) return { q: 'collection:animationandcartoons', label: 'رسوم متحركة' };
+    if (/war|military|battle/.test(t)) return { q: 'subject:(war)', label: 'حربي' };
+    if (/adventure|action|spy/.test(t)) return { q: 'subject:(adventure OR action)', label: 'أكشن ومغامرة' };
+    if (/fantasy/.test(t)) return { q: 'subject:(fantasy)', label: 'فانتازيا' };
+    if (/drama/.test(t)) return { q: 'subject:(drama)', label: 'دراما' };
+    return { q: 'subject:(drama)', label: 'دراما' };
   }
 
   function stripCards() {
@@ -366,17 +388,19 @@
       else results.innerHTML = html;
     }
 
-    async function showFallback(query) {
+    async function showFallback(query, weak) {
       moreBox.innerHTML = whereToWatchHTML(query) +
         '<div class="panel" style="border:0;padding-top:0"><h2>أفلام مجانية قريبة من «' + esc(query) + '»</h2>' +
         '<p class="sub" id="near-sub">بندور على حاجة بنفس الطعم تشتغل على طول في التطبيق…</p>' +
-        '<div class="strip" id="near-strip">' + stripCards() + '</div></div>';
+        '<div class="strip" id="near-strip">' + stripCards() + '</div></div>' +
+        (weak && weak.length ? '<div class="panel" style="border:0;padding-top:0"><h2 style="font-size:13px;color:#9b9ba6;font-weight:600">نتايج تانية من المكتبة المجانية (يمكن مش اللي بتدور عليه)</h2><div class="strip">' + weak.map(it => cardHTML(it)).join('') + '</div></div>' : '');
       const info = await wikiInfo(query);
+      const gm = genreMatch((info.en && info.en.text) || '');
       const strip = document.getElementById('near-strip');
       const sub = document.getElementById('near-sub');
-      if (info && sub) sub.textContent = info.text.slice(0, 150) + (info.text.length > 150 ? '…' : '');
+      if (sub) sub.textContent = (info.ar && info.ar.text) ? info.ar.text : ('النوع: ' + gm.label);
       try {
-        const res = await iaSearch(FMT + ' AND collection:feature_films AND ' + genreQuery(info && info.text), 14, 1, 'downloads desc');
+        const res = await iaSearch(FMT + ' AND collection:feature_films AND ' + gm.q, 14, 1, 'downloads desc');
         let items = res.items;
         if (items.length < 6) {
           const extra = await iaSearch(FMT + ' AND collection:feature_films', 12, 1, 'downloads desc');
@@ -406,7 +430,12 @@
         moreBox.innerHTML = done ? '' : '<button class="btn ghost" id="moreBtn">شوف المزيد</button>';
         const mb = document.getElementById('moreBtn');
         if (mb) mb.onclick = () => { page++; run(currentQ, true); };
-        if (!append && !raw && res.items.length < 3) showFallback(query);
+        if (!append && !raw && res.items.length < 3) {
+          const weak = res.items.slice(0, 6);
+          results.innerHTML = '';
+          hint.textContent = '';
+          showFallback(query, weak);
+        }
       } catch (e) {
         if (my !== seq) return;
         if (!append) failState(); else toast('تعذر تحميل المزيد');
@@ -547,7 +576,7 @@
     const subs = (m.subj || []).map(x => String(x).trim()).filter(x => x && !/^\d{4}$/.test(x) && x.length < 30).slice(0, 2);
     const gq = subs.length
       ? 'subject:(' + subs.map(x => '"' + x.replace(/"/g, '') + '"').join(' OR ') + ')'
-      : genreQuery(m.desc);
+      : genreMatch(m.desc).q;
     let items = [];
     try {
       const res = await iaSearch(FMT + ' AND collection:feature_films AND ' + gq, 16, 1, 'downloads desc');
