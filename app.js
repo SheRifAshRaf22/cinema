@@ -29,6 +29,62 @@
     'BeatTheDevil1953', 'TheLastManOnEarth_72', 'doa_ipod'
   ];
 
+  /* legal services that work from Egypt — search deep links (verified 8 Dec 2026) */
+  const SERVICES = [
+    { n: 'يوتيوب', tag: 'أفلام كاملة رسمية · مجاني بإعلانات', free: true, u: q => 'https://www.youtube.com/results?search_query=' + enc(q + ' full movie') },
+    { n: 'شاهد MBC', tag: 'من 52.99 ج.م/شهر · فيه قسم مجاني', free: true, u: q => 'https://shahid.mbc.net/search?term=' + enc(q) },
+    { n: 'Viu', tag: 'مجاني بإعلانات · محتوى آسيوي', free: true, u: q => 'https://www.viu.com/ott/eg/ar/search?q=' + enc(q) },
+    { n: 'نتفليكس', tag: 'اشتراك', free: false, u: q => 'https://www.netflix.com/search?q=' + enc(q) },
+    { n: 'OSN+', tag: 'اشتراك · أفلام HBO', free: false, u: q => 'https://www.osnplus.com/search?q=' + enc(q) },
+    { n: 'Prime Video', tag: 'اشتراك أو إيجار', free: false, u: q => 'https://www.primevideo.com/search?phrase=' + enc(q) },
+    { n: 'Apple TV', tag: 'إيجار أو شراء بالجنيه', free: false, u: q => 'https://tv.apple.com/eg/search?term=' + enc(q) },
+    { n: 'STARZPLAY', tag: 'اشتراك', free: false, u: q => 'https://starzplay.com/en/search?q=' + enc(q) },
+    { n: 'WATCH IT', tag: 'اشتراك مصري · محتوى عربي', free: false, u: q => 'https://watchit.com/search?q=' + enc(q) }
+  ];
+
+  function whereToWatchHTML(q) {
+    const items = SERVICES.map(s =>
+      '<a href="' + esc(s.u(q)) + '" target="_blank" rel="noopener">' +
+      '<span>' + esc(s.n) + '<small>' + esc(s.tag) + '</small></span>' +
+      '<b class="' + (s.free ? 'free' : 'paid') + '">' + (s.free ? 'مجاني' : 'مدفوع') + '</b></a>').join('');
+    return '<div class="panel"><h2>مش مجاني، بس موجود قانونيًا هنا</h2>' +
+      '<p class="sub">دوس على الخدمة وهتفتح على بحث «' + esc(q) + '» جوّاها.</p>' +
+      '<div class="svc">' + items + '</div></div>';
+  }
+
+  async function wikiInfo(q) {
+    try {
+      const u = 'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=extracts&exintro=1&explaintext=1&exsentences=3&generator=search&gsrsearch=' + enc(q) + '&gsrlimit=1';
+      const r = await fetch(u);
+      if (!r.ok) return null;
+      const j = await r.json();
+      const pages = j.query && j.query.pages;
+      if (!pages) return null;
+      const p = pages[Object.keys(pages)[0]];
+      if (!p || !p.extract) return null;
+      return { title: p.title, text: String(p.extract).replace(/\s+/g, ' ').trim().slice(0, 300) };
+    } catch (e) { return null; }
+  }
+
+  function genreQuery(text) {
+    const t = String(text || '').toLowerCase();
+    if (/horror|slasher|zombie|haunted/.test(t)) return 'subject:(horror OR monster)';
+    if (/science fiction|sci-fi|dystopian|space opera/.test(t)) return 'subject:("science fiction" OR space)';
+    if (/thriller|crime|detective|mystery|heist|gangster/.test(t)) return 'subject:(crime OR noir OR detective OR mystery)';
+    if (/western/.test(t)) return 'subject:(western)';
+    if (/romance|romantic/.test(t)) return 'subject:(romance)';
+    if (/sitcom|comedy|comedic/.test(t)) return 'subject:(comedy)';
+    if (/animated|animation|cartoon/.test(t)) return 'collection:animationandcartoons';
+    if (/war|military|battle/.test(t)) return 'subject:(war)';
+    if (/adventure|action|spy/.test(t)) return 'subject:(adventure OR action)';
+    if (/fantasy/.test(t)) return 'subject:(fantasy)';
+    return 'subject:(drama)';
+  }
+
+  function stripCards() {
+    return new Array(4).fill('<div class="card"><div class="ph skel"></div></div>').join('');
+  }
+
   const view = document.getElementById('view');
   const tabsEl = document.getElementById('tabs');
   const toastEl = document.getElementById('toast');
@@ -299,13 +355,32 @@
     function render(res, append) {
       if (!res.items.length && !append) {
         results.innerHTML = '';
-        hint.textContent = 'مفيش نتايج للاسم دا. جرب اسم تاني بالإنجليزي.';
+        hint.textContent = '';
+        showFallback(query);
         return;
       }
       hint.textContent = 'لقينا ' + res.total.toLocaleString('ar-EG') + ' نتيجة';
       const html = res.items.map(it => cardHTML(it)).join('');
       if (append) results.insertAdjacentHTML('beforeend', html);
       else results.innerHTML = html;
+    }
+
+    async function showFallback(query) {
+      moreBox.innerHTML = whereToWatchHTML(query) +
+        '<div class="panel" style="border:0;padding-top:0"><h2>أفلام مجانية قريبة من «' + esc(query) + '»</h2>' +
+        '<p class="sub" id="near-sub">بندور على حاجة بنفس الطعم تشتغل على طول في التطبيق…</p>' +
+        '<div class="strip" id="near-strip">' + stripCards() + '</div></div>';
+      const info = await wikiInfo(query);
+      const strip = document.getElementById('near-strip');
+      const sub = document.getElementById('near-sub');
+      if (info && sub) sub.textContent = info.text.slice(0, 150) + (info.text.length > 150 ? '…' : '');
+      try {
+        const res = await iaSearch(FMT + ' AND collection:feature_films AND ' + genreQuery(info && info.text), 14, 1, 'downloads desc');
+        if (strip) {
+          strip.innerHTML = res.items.length ? res.items.map(it => cardHTML(it)).join('')
+            : '<div class="empty" style="padding:16px">مفيش حاجة قريبة منها في المكتبة المجانية.</div>';
+        }
+      } catch (e) { if (strip) strip.innerHTML = ''; }
     }
 
     async function run(query, append) {
@@ -386,7 +461,8 @@
       (m.subj.length ? '<div class="section"><div class="tags">' + m.subj.map(s => '<span class="tag">' + esc(s) + '</span>').join('') + '</div></div>' : '') +
       '<div class="section"><p id="dsc" dir="auto">' + esc(m.desc.slice(0, 420)) + (m.desc.length > 420 ? '…' : '') + '</p>' +
       (m.desc.length > 420 ? '<button class="btn ghost" id="moreDsc" style="padding:8px 14px;font-size:12.5px">المزيد</button>' : '') + '</div>' +
-      '<div class="note">المصدر: <a href="' + esc(m.page) + '" target="_blank" rel="noopener">صفحة الفيلم على Internet Archive</a>' + pctTxt + '</div>';
+      '<div class="note">المصدر: <a href="' + esc(m.page) + '" target="_blank" rel="noopener">صفحة الفيلم على Internet Archive</a>' + pctTxt + '</div>' +
+      '<div class="row" id="simRow" style="display:none"><h2>لو عجبك ده، جرّب ده</h2><div class="strip" id="simStrip">' + stripCards() + '</div></div>';
 
     const favBtn = document.getElementById('favBtn');
     const paintFav = () => { favBtn.style.color = isFav(id) ? '#e11d2e' : ''; favBtn.querySelector('svg').style.fill = isFav(id) ? '#e11d2e' : 'none'; };
@@ -395,6 +471,7 @@
     const md = document.getElementById('moreDsc');
     if (md) md.onclick = () => { document.getElementById('dsc').textContent = m.desc; md.remove(); };
     window.scrollTo(0, 0);
+    loadSimilar(m);
   }
 
   async function viewWatch(id) {
@@ -456,6 +533,31 @@
     const mb = f.size ? Math.round(f.size / 1048576) + ' ميجا' : '';
     const tag = /512kb/i.test(f.name) ? 'خفيفة (موفّر)' : (/\.ia\.mp4$/i.test(f.name) || /h\.264/i.test(f.fmt) ? 'متوسطة' : 'أعلى جودة');
     return tag + (mb ? ' · ' + mb : '');
+  }
+
+  async function loadSimilar(m) {
+    const subs = (m.subj || []).map(x => String(x).trim()).filter(x => x && !/^\d{4}$/.test(x) && x.length < 30).slice(0, 2);
+    const gq = subs.length
+      ? 'subject:(' + subs.map(x => '"' + x.replace(/"/g, '') + '"').join(' OR ') + ')'
+      : genreQuery(m.desc);
+    let items = [];
+    try {
+      const res = await iaSearch(FMT + ' AND collection:feature_films AND ' + gq, 16, 1, 'downloads desc');
+      items = res.items.filter(x => x.id !== m.id);
+    } catch (e) { }
+    if (items.length < 4) {
+      try {
+        const res2 = await iaSearch(FMT + ' AND collection:feature_films', 12, 1, 'downloads desc');
+        const seen = {};
+        items = items.concat(res2.items.filter(x => x.id !== m.id));
+        items = items.filter(x => (seen[x.id] ? false : (seen[x.id] = 1)));
+      } catch (e) { }
+    }
+    const row = document.getElementById('simRow'), strip = document.getElementById('simStrip');
+    if (!row || !strip) return;
+    if (!items.length) { row.remove(); return; }
+    strip.innerHTML = items.slice(0, 14).map(it => cardHTML(it)).join('');
+    row.style.display = '';
   }
 
   function viewList() {
